@@ -1,0 +1,1764 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>DeRa Календарь — График смен и зарплата</title>
+<meta name="theme-color" content="#ed7b24">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="DeRa Календарь">
+<meta name="application-name" content="DeRa Календарь">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+:root{
+  --bg:#f4f6f8;
+  --surface:#ffffff;
+  --surface-2:#fbfcfd;
+  --surface-3:#f1f3f6;
+  --line:#e1e5ea;
+  --text:#26313d;
+  --text-dim:#687482;
+  --accent:#ed7b24;
+  --accent-light:#ff984b;
+  --accent-dark:#ed741b;
+  --accent-soft:rgba(237,123,36,.10);
+  --accent-glow:0 0 0 3px rgba(237,123,36,.13), 0 6px 18px rgba(237,123,36,.12);
+  --danger:#dc4b50;
+  --success:#239b59;
+  --shadow-md:0 5px 18px rgba(31,45,61,.08), 0 1px 4px rgba(31,45,61,.05);
+  --shadow-lg:0 14px 34px rgba(31,45,61,.12), 0 4px 10px rgba(31,45,61,.06);
+  --radius:14px;
+  --radius-sm:9px;
+  --ease:cubic-bezier(.22,.8,.3,1);
+}
+
+*{box-sizing:border-box}
+html{color-scheme:light}
+body{
+  font-family:'Inter','Segoe UI',Arial,sans-serif;
+  background:linear-gradient(135deg,#f7f8fa 0%,#eef1f5 100%);
+  color:var(--text);
+  margin:0; padding:24px 24px 84px;
+  min-height:100vh;
+  -webkit-font-smoothing:antialiased;
+  position:relative;
+  overflow-x:hidden;
+}
+
+#dustCanvas{
+  position:fixed; inset:0; z-index:0; pointer-events:none;
+  opacity:.28;
+}
+
+.container{max-width:900px;margin:0 auto;position:relative;z-index:1}
+
+/* ===== ШАПКА / БРЕНД ===== */
+.topbar{
+  display:flex; justify-content:space-between; align-items:center; gap:16px;
+  margin-bottom:26px; flex-wrap:wrap;
+  padding-bottom:18px;
+  border-bottom:1px solid var(--line);
+}
+
+.brand{display:flex; align-items:center; gap:16px}
+
+.brand-mark{
+  position:relative;
+  font-size:28px; font-weight:800; letter-spacing:-.6px;
+  padding:10px 16px;
+  border-radius:12px;
+  background:linear-gradient(135deg, rgba(237,123,36,.16), rgba(237,123,36,.04));
+  border:1px solid rgba(237,123,36,.4);
+  color:#bd5b13;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9), 0 5px 16px rgba(237,123,36,.12);
+  line-height:1;
+}
+.brand-mark::after{
+  content:"";
+  position:absolute; right:-5px; bottom:-5px;
+  width:11px; height:11px; border-radius:50%;
+  background:var(--accent);
+  box-shadow:0 0 14px var(--accent), 0 0 0 3px #f4f6f8;
+}
+
+.brand-info{display:flex; flex-direction:column; gap:3px}
+
+.brand-name{
+  font-size:21px; font-weight:700; letter-spacing:.4px; line-height:1.1;
+  background:linear-gradient(90deg,#26313d 0%, #566270 100%);
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+}
+
+.brand-tag{
+  font-size:11px; font-weight:600;
+  letter-spacing:1.8px; text-transform:uppercase;
+  color:var(--text-dim); opacity:.85;
+}
+
+.developer-sign{
+  margin-top:4px;
+  font-size:9px;
+  letter-spacing:1.6px;
+  font-weight:500;
+  color:#89939e;
+  text-transform:uppercase;
+}
+.developer-sign span{color:#d96d1c; font-weight:700}
+
+@media(max-width:600px){
+  .brand-tag{display:none}
+  .developer-sign{font-size:8px}
+  .brand-mark{font-size:22px; padding:7px 12px}
+  .brand-name{font-size:17px}
+}
+
+/* ===== КАРТОЧКИ ===== */
+.card{
+  background:linear-gradient(180deg,#ffffff 0%,#fbfcfd 100%);
+  border:1px solid #e3e7ec;
+  border-radius:var(--radius);
+  padding:18px 20px;
+  box-shadow:var(--shadow-md);
+  margin-bottom:22px;
+  transition:box-shadow .35s var(--ease); /* Убрали transform, чтобы не ломать z-index */
+  position:relative;
+}
+.card:hover{box-shadow:var(--shadow-lg)}
+
+h2{
+  font-size:15px; letter-spacing:.4px; text-transform:uppercase;
+  margin:0 0 14px; color:#586574; font-weight:600;
+  display:flex; align-items:center; gap:10px;
+}
+h2::before{
+  content:""; width:3px; height:14px; border-radius:2px;
+  background:var(--accent); box-shadow:0 0 12px var(--accent);
+}
+
+/* ===== СЕТКА / ROW ===== */
+.row{display:flex; gap:12px; flex-wrap:wrap; align-items:center}
+
+/* ===== ПОЛЯ ===== */
+label{font-size:14px; color:var(--text-dim)}
+
+input[type=number], select, input[type=date]{
+  background:#fff;
+  border:1px solid #d8dee6;
+  color:var(--text);
+  border-radius:var(--radius-sm);
+  padding:10px 12px;
+  font-size:14px;
+  font-weight:500;
+  font-variant-numeric:tabular-nums;
+  transition:border-color .2s var(--ease), box-shadow .2s var(--ease);
+}
+input[type=number]{width:80px; text-align:right}
+input:focus, select:focus{
+  outline:none;
+  border-color:var(--accent);
+  box-shadow:var(--accent-glow);
+}
+input::placeholder{color:#a0a9b3}
+input[type=number]::-webkit-outer-spin-button,
+input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none; margin:0}
+input[type=number]{-moz-appearance:textfield}
+
+/* ===== КНОПКИ ===== */
+button{
+  border-radius:var(--radius-sm);
+  padding:10px 16px;
+  font-size:14px;
+  font-weight:600;
+  letter-spacing:.3px;
+  border:none; cursor:pointer;
+  transition:transform .15s var(--ease), box-shadow .25s var(--ease), background .2s;
+  position:relative;
+}
+
+.btn-primary{
+  background:linear-gradient(180deg,#ff984b,#ed741b);
+  color:#fff;
+  box-shadow:0 4px 12px rgba(237,116,27,.22), inset 0 1px 0 rgba(255,255,255,.35);
+}
+.btn-primary:hover{box-shadow:0 8px 18px rgba(237,116,27,.32), inset 0 1px 0 rgba(255,255,255,.45)}
+
+.btn-secondary, button.ghost{
+  background:#f1f3f6;
+  color:#344150;
+  border:1px solid #dfe4e9;
+}
+.btn-secondary:hover, button.ghost:hover{background:#e8ecf1}
+
+.btn-success, button.green{
+  background:linear-gradient(180deg,#2ecc71,#1fa35a);
+  color:#fff;
+  box-shadow:0 4px 12px rgba(35,155,89,.22);
+}
+.btn-success:hover, button.green:hover{box-shadow:0 8px 18px rgba(35,155,89,.35)}
+
+.btn-danger{
+  background:linear-gradient(180deg,#ff5a5f,#d9363d);
+  color:#fff;
+}
+.btn-danger:hover{box-shadow:0 8px 18px rgba(220,75,80,.35)}
+
+button.orange{
+  background:linear-gradient(180deg,#ffb454,#ed7b24);
+  color:#fff;
+  box-shadow:0 4px 12px rgba(237,123,36,.22);
+}
+
+button.mini{padding:5px 9px; font-size:12px}
+button:active{transform:translateY(1px)}
+
+.hint{font-size:12px; color:var(--text-dim); margin-top:6px}
+
+/* ===== КАЛЕНДАРЬ ===== */
+.calendar{display:grid; grid-template-columns:repeat(7,1fr); gap:6px; position:relative; z-index:1;}
+
+.dow{
+  text-align:center;
+  font-size:11px;
+  color:var(--text-dim);
+  padding:4px 0;
+  font-weight:700;
+  letter-spacing:.5px;
+  text-transform:uppercase;
+}
+
+.day{
+  position:relative;
+  min-height:64px;
+  border-radius:10px;
+  padding:6px 8px;
+  font-size:13px;
+  cursor:pointer;
+  border:1px solid transparent;
+  transition:background .15s, border-color .15s, box-shadow .15s;
+  user-select:none;
+  display:flex; flex-direction:column; justify-content:space-between;
+}
+.day:hover{
+  border-color:var(--accent);
+  box-shadow:var(--shadow-md);
+}
+.day .num{font-weight:700; font-size:13px}
+.day .hours{font-size:11px; font-weight:600; margin-top:2px}
+
+/* Обычный рабочий день - СИНИЙ */
+.day.work{
+  background:#eff6ff;
+  color:#1e40af;
+  border-color:#bfdbfe;
+}
+
+/* Выходной - СЕРЫЙ */
+.day.off{
+  background:#f1f3f6;
+  color:#687482;
+}
+
+/* Подработка - ЯРКИЙ ОРАНЖЕВЫЙ */
+.day.extra{
+  background:#fff7ed;
+  color:#9a3412;
+  border:2px solid #ea580c;
+  box-shadow:0 0 0 2px rgba(234,88,12,.15);
+}
+
+/* Недоработка - ФИОЛЕТОВЫЙ */
+.day.changed{
+  background:#ede9fe;
+  color:#5b21b6;
+  border-color:#8b5cf6;
+}
+
+.day.today{outline:2px solid #26313d; outline-offset:1px}
+.day.empty{visibility:hidden; cursor:default}
+.day.selected{
+  background:rgba(35,155,89,.15) !important;
+  color:#166534 !important;
+  border-color:var(--success) !important;
+  box-shadow:0 0 0 2px rgba(35,155,89,.2) !important;
+}
+
+/* ===== РЕДАКТОР ДНЯ ===== */
+.day.editing {
+  z-index: 50 !important;
+}
+
+.day-editor{
+  position:absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 6px;
+  width: 230px;
+  background:#ffffff;
+  border:2px solid var(--accent);
+  border-radius:10px;
+  padding:10px;
+  z-index:100;
+  box-shadow: 0 12px 36px rgba(31,45,61,.25);
+  display:flex; flex-direction:column; gap:6px;
+  cursor:default;
+  font-size:12px;
+}
+
+/* Класс для открытия ВВЕРХ, если не хватает места снизу */
+.day-editor.up {
+  top: auto;
+  bottom: 100%;
+  margin-top: 0;
+  margin-bottom: 6px;
+}
+
+.day-editor.mobile{
+  position:fixed;
+  top:50%; left:50%;
+  transform:translate(-50%,-50%);
+  margin-top:0;
+  width:calc(100vw - 32px);
+  max-width:340px;
+  padding:16px;
+  gap:10px;
+  font-size:14px;
+  z-index:1001;
+  border-radius:14px;
+  box-shadow:0 20px 50px rgba(31,45,61,.35);
+}
+.day-editor.mobile input[type=number]{font-size:16px; padding:10px; text-align:center}
+.day-editor.mobile .ed-mode-btn{font-size:13px; padding:12px 6px}
+.day-editor.mobile .ed-extra{font-size:13px; padding:8px 0}
+.day-editor.mobile .ed-extra input[type=checkbox]{width:18px; height:18px}
+.day-editor.mobile .ed-actions button{padding:12px 0; font-size:14px}
+.day-editor.mobile .ed-sub{font-size:12px}
+.day-editor.mobile .ed-preview{font-size:13px; padding:8px}
+
+.day-editor-backdrop{
+  position:fixed; inset:0;
+  background:rgba(31,45,61,.45);
+  z-index:1000;
+  animation:fadeIn .15s;
+}
+@keyframes fadeIn{from{opacity:0} to{opacity:1}}
+
+.ed-mode-chips{display:flex; gap:4px}
+.ed-mode-btn{
+  flex:1;
+  padding:6px 2px;
+  font-size:11px;
+  font-weight:700;
+  background:#f8fafc;
+  color:#687482;
+  border:1px solid #d8dee6;
+  border-radius:6px;
+  cursor:pointer;
+  line-height:1.2;
+  transition:.15s var(--ease);
+  white-space: nowrap;
+}
+.ed-mode-btn:hover{background:#fff; border-color:var(--accent); color:var(--accent)}
+.ed-mode-btn.active{
+  background:var(--accent);
+  color:#fff;
+  border-color:var(--accent);
+  box-shadow:0 2px 6px rgba(237,116,27,.3);
+}
+
+.ed-sub{font-size:10px; color:var(--text-dim); text-align:center; line-height:1.3}
+
+.day-editor input[type=number]{
+  width:100%;
+  font-size:14px;
+  padding:4px;
+  border:1px solid #d8dee6;
+  border-radius:5px;
+  text-align:center;
+  font-weight:600;
+}
+
+.ed-extra{
+  display:flex; align-items:center; gap:4px;
+  font-size:11px; color:var(--text-dim);
+  cursor:pointer; justify-content:center;
+}
+.ed-extra input[type=checkbox]{margin:0; width:13px; height:13px; accent-color:var(--accent)}
+
+.ed-preview{
+  font-size:11px;
+  text-align:center;
+  padding:4px;
+  border-radius:5px;
+  font-weight:600;
+}
+.ed-preview.normal{background:#f1f3f6; color:#687482}
+.ed-preview.extra{background:rgba(237,123,36,.15); color:#87400f}
+.ed-preview.changed{background:#ede9fe; color:#5b21b6}
+.ed-preview.off{background:#f1f3f6; color:#687482}
+
+.day-editor .ed-actions{display:flex; gap:4px}
+.day-editor .ed-actions button{
+  flex:1; padding:6px 0;
+  font-size:12px; font-weight:700;
+  border-radius:5px; cursor:pointer;
+}
+.day-editor .ed-ok{background:linear-gradient(180deg,#2ecc71,#1fa35a); color:#fff}
+.day-editor .ed-cancel{background:linear-gradient(180deg,#ff5a5f,#d9363d); color:#fff}
+
+/* ===== ПАНЕЛЬ МАССОВЫХ ДЕЙСТВИЙ ===== */
+.bulk-panel{
+  margin-top:12px;
+  padding:12px;
+  background:rgba(35,155,89,.06);
+  border:1px solid rgba(35,155,89,.25);
+  border-radius:10px;
+  display:flex; flex-wrap:wrap; gap:8px;
+  align-items:center;
+  font-size:13px;
+}
+.bulk-panel .bulk-info{flex:1; min-width:180px; color:#166534}
+.bulk-panel .bulk-info b{color:#0f5132}
+.bulk-panel input[type=number]{width:60px}
+.bulk-panel button{padding:6px 10px; font-size:12px}
+
+/* ===== TOAST ===== */
+.copy-toast{
+  position:fixed;
+  bottom:20px; left:50%;
+  transform:translateX(-50%);
+  background:#26313d;
+  color:#fff;
+  padding:12px 20px;
+  border-radius:10px;
+  font-size:13px;
+  z-index:2000;
+  box-shadow:0 12px 30px rgba(31,45,61,.25);
+  animation:toastIn .3s var(--ease);
+  max-width:calc(100vw - 40px);
+  font-weight:500;
+}
+@keyframes toastIn{
+  from{opacity:0; transform:translate(-50%,10px)}
+  to{opacity:1; transform:translate(-50%,0)}
+}
+
+/* ===== СТАТИСТИКА ===== */
+.stats{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
+  gap:12px;
+}
+.stat{
+  background:#f4f6f8;
+  border:1px solid #e1e5ea;
+  border-radius:10px;
+  padding:12px;
+  font-size:11px;
+  color:var(--text-dim);
+  text-transform:uppercase;
+  letter-spacing:.4px;
+}
+.stat .v{
+  display:block;
+  font-size:22px;
+  font-weight:700;
+  margin-top:6px;
+  color:var(--accent);
+  font-variant-numeric:tabular-nums;
+  letter-spacing:0;
+  text-transform:none;
+}
+.stat .l{
+  display:block;
+  font-size:11px;
+  color:var(--text-dim);
+  margin-top:2px;
+  text-transform:uppercase;
+  letter-spacing:.4px;
+}
+.stat.norm{background:rgba(237,123,36,.08); border-color:rgba(237,123,36,.2)}
+.stat.norm .v{color:#c7651b}
+.stat.extra .v{color:#c7651b}
+.stat.warn .v{color:#7c3aed}
+
+/* ===== ЛЕГЕНДА ===== */
+.legend{
+  font-size:12px;
+  color:var(--text-dim);
+  display:flex; gap:14px; flex-wrap:wrap;
+  margin-top:10px;
+}
+.legend span{display:flex; align-items:center; gap:5px}
+.legend i{
+  width:10px; height:10px; border-radius:3px;
+  display:inline-block; border:1px solid transparent;
+}
+.legend .lw i{background:#eff6ff; border-color:#bfdbfe}
+.legend .lo i{background:#f1f3f6; border-color:#d8dee6}
+.legend .le i{background:#fff7ed; border-color:#ea580c}
+.legend .lc i{background:#ede9fe; border-color:#8b5cf6}
+.legend .ls i{background:rgba(35,155,89,.2); border-color:var(--success)}
+
+/* ===== ПОЛЯ ЗАРПЛАТЫ ===== */
+.field{margin-top:12px}
+.field label{
+  display:block;
+  font-size:12px;
+  color:var(--text-dim);
+  margin-bottom:6px;
+  font-weight:600;
+  text-transform:uppercase;
+  letter-spacing:.4px;
+}
+.field input[type=number]{
+  width:100%;
+  text-align:left;
+  padding:11px 14px;
+  font-size:15px;
+}
+.field input.auto{
+  background:rgba(237,123,36,.06);
+  border-color:rgba(237,123,36,.25);
+  color:#a95012;
+}
+.field .auto-tag{
+  display:inline-block;
+  font-size:9px;
+  font-weight:700;
+  background:rgba(237,123,36,.15);
+  color:#a95012;
+  padding:2px 6px;
+  border-radius:4px;
+  margin-left:6px;
+  letter-spacing:.5px;
+}
+.field-pair{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+
+/* ===== ТУМБЛЕРЫ ===== */
+.toggle-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:10px 0;
+  cursor:pointer;
+  user-select:none;
+  border-bottom:1px solid #e8ecf1;
+}
+.toggle-row:last-of-type{border-bottom:none}
+.toggle-row .toggle-label{font-size:14px; color:var(--text-dim); font-weight:500}
+.toggle{position:relative; width:40px; height:22px; flex-shrink:0}
+.toggle input{
+  position:absolute; opacity:0; width:100%; height:100%;
+  margin:0; cursor:pointer; z-index:2;
+}
+.toggle .track{
+  position:absolute; inset:0;
+  background:#d8dee6;
+  border-radius:999px;
+  transition:background .25s;
+}
+.toggle .thumb{
+  position:absolute; top:2px; left:2px;
+  width:18px; height:18px;
+  background:#fff;
+  border-radius:50%;
+  transition:transform .25s var(--ease);
+  box-shadow:0 1px 3px rgba(0,0,0,.2);
+  z-index:1; pointer-events:none;
+}
+.toggle input:checked ~ .track{background:var(--accent)}
+.toggle input:checked ~ .thumb{transform:translateX(18px)}
+
+/* ===== РЕЗУЛЬТАТЫ ===== */
+.result-row{
+  display:flex;
+  justify-content:space-between;
+  align-items:baseline;
+  gap:10px;
+  padding:10px 0;
+  font-size:14px;
+  border-bottom:1px solid #e8ecf1;
+}
+.result-row:last-of-type{border-bottom:none}
+.result-row .label{color:var(--text-dim)}
+.result-row .value{
+  font-weight:700;
+  color:var(--text);
+  text-align:right;
+  white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+}
+.result-row .sub{
+  display:block;
+  font-size:11px;
+  color:var(--text-dim);
+  margin-top:2px;
+  font-weight:500;
+}
+.result-row.tax .value{color:var(--danger)}
+.result-row.fine .value{color:#d97706}
+.result-row.accent .value{color:#c7651b}
+
+.total-box{
+  background:linear-gradient(90deg, rgba(35,155,89,.10), rgba(35,155,89,.04));
+  border:1px solid rgba(35,155,89,.30);
+  border-radius:12px;
+  padding:16px 18px;
+  display:flex;
+  justify-content:space-between;
+  align-items:baseline;
+  margin-top:14px;
+}
+.total-box .label{color:#166534; font-weight:700; font-size:14px}
+.total-box .value{
+  font-size:24px;
+  font-weight:800;
+  color:#1fa35a;
+  white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+}
+
+.warning{
+  display:none;
+  margin-top:12px;
+  padding:12px 16px;
+  font-size:13px;
+  font-weight:600;
+  color:var(--danger);
+  background:rgba(220,75,80,.06);
+  border:1px solid rgba(220,75,80,.25);
+  border-radius:10px;
+}
+.warning.show{display:block}
+
+.btn-export{
+  width:100%;
+  margin-top:16px;
+  padding:14px 18px;
+  font-size:14px;
+  font-weight:700;
+}
+
+.empty-hint{
+  text-align:center;
+  padding:22px;
+  color:var(--text-dim);
+  font-size:13px;
+  line-height:1.5;
+}
+
+/* ===== МОБИЛЬНЫЙ ===== */
+@media (max-width:600px){
+  body{padding:12px 12px 100px}
+  .card{padding:14px}
+  .field-pair{grid-template-columns:1fr; gap:0}
+  .total-box .value{font-size:18px}
+  .bulk-panel{font-size:12px}
+  .bulk-panel button{font-size:11px; padding:5px 8px}
+  .day{min-height:52px; padding:5px}
+  .day .num{font-size:12px}
+  .day .hours{font-size:10px}
+}
+
+#shiftHint{display:block}
+@media (max-width:600px){ #shiftHint{display:none} }
+</style>
+</head>
+<body>
+
+<canvas id="dustCanvas"></canvas>
+
+<div class="container">
+
+  <!-- ===== ШАПКА ===== -->
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark">DeRa</div>
+      <div class="brand-info">
+        <div class="brand-name">График смен</div>
+        <div class="brand-tag">Калькулятор зарплаты</div>
+        <div class="developer-sign">Develop by: <span>Andreev A</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== НАСТРОЙКИ ГРАФИКА ===== -->
+  <div class="card">
+    <h2 style="margin-top:0">⚙️ Настройки графика</h2>
+    <div class="row">
+      <label>График:
+        <select id="schedule">
+          <option value="5/2">5/2 (Пн–Пт)</option>
+          <option value="2/2">2/2</option>
+          <option value="3/3">3/3</option>
+          <option value="4/4">4/4</option>
+          <option value="custom">Свой цикл (ручной)</option>
+        </select>
+      </label>
+      <label>Часов в смену: <input type="number" id="shiftHours" value="8" min="1" max="24"></label>
+      <span id="cycleStartWrap">
+        <label>Старт цикла: <input type="date" id="cycleStart">
+          <button class="ghost mini" type="button" id="setTodayBtn">Сегодня</button>
+        </label>
+      </span>
+    </div>
+    <div class="hint" id="modeHint">⏱ Норма часов: <b>5/2 → 8 ч</b>, <b>2/2, 3/3, 4/4 → 11 ч</b>. Подставляется автоматически.</div>
+    <div class="hint">💡 Клик по дню → в редакторе можно поставить <b>рабочий</b>, <b>выходной</b>, а также ввести часы подработки.</div>
+    <div class="hint" id="shiftHint">🖱 <b>Shift + клик</b> на двух днях — выделить диапазон, потом применить ко всем сразу.</div>
+    <div class="legend">
+      <span class="lw"><i></i>Рабочий день</span>
+      <span class="lo"><i></i>Выходной</span>
+      <span class="le"><i></i>Подработка</span>
+      <span class="lc"><i></i>Недоработка</span>
+      <span class="ls"><i></i>Выделено</span>
+    </div>
+  </div>
+
+  <!-- ===== КАЛЕНДАРЬ ===== -->
+  <div class="card">
+    <h2 style="margin-top:0">📅 Календарь</h2>
+    <div class="row" style="justify-content:space-between; margin-bottom:12px">
+      <button class="ghost" id="prevBtn">◀</button>
+      <strong id="monthTitle"></strong>
+      <button class="ghost" id="nextBtn">▶</button>
+    </div>
+    <div id="scheduleInfo" style="font-size:12px; color:var(--text-dim); margin-bottom:8px; text-align:center"></div>
+    <div class="calendar" id="calendar"></div>
+
+    <div class="bulk-panel" id="bulkPanel" style="display:none;">
+      <div class="bulk-info">
+        Выделено: <b id="bulkCount">0</b> дн. · <span id="bulkRange"></span>
+      </div>
+      <input type="number" id="bulkHours" value="8" min="0" max="24" step="0.5" title="Часы для 'Рабочие' или 'Подработка'">
+      <button class="green" onclick="bulkApply('work')">💼 Рабочие</button>
+      <button class="btn-secondary" onclick="bulkApply('off')">🏠 Выходные</button>
+      <button class="orange" onclick="bulkApply('extra')">⚡ Подработка</button>
+      <button class="ghost" onclick="clearSelection()">✕ Сброс</button>
+    </div>
+
+    <div class="row" style="margin-top:12px">
+      <button class="ghost" id="todayBtn">К сегодняшнему дню</button>
+      <button class="ghost" id="resetMonthBtn">Сбросить месяц</button>
+      <button class="ghost" id="copyPrevBtn" title="Скопировать все отметки из предыдущего месяца (по числам)">📋 Как в прошлом</button>
+    </div>
+  </div>
+
+  <!-- ===== СВОДКА ПО ЧАСАМ ===== -->
+  <div class="card">
+    <h2 style="margin-top:0">📊 Сводка по часам</h2>
+    <div class="stats" id="stats"></div>
+  </div>
+
+  <!-- ===== ПАРАМЕТРЫ ЗАРПЛАТЫ ===== -->
+  <div class="card">
+    <h2 style="margin-top:0">💰 Параметры зарплаты</h2>
+
+    <div class="field">
+      <label for="salary">Оклад за норму часов (₽)</label>
+      <input type="number" id="salary" step="any" min="0" placeholder="Введите оклад">
+    </div>
+
+    <div class="field-pair">
+      <div class="field">
+        <label for="norm">Норма часов <span class="auto-tag">авто</span></label>
+        <input type="number" id="norm" step="any" min="0" class="auto">
+      </div>
+      <div class="field">
+        <label for="worked">Отработано <span class="auto-tag">авто</span></label>
+        <input type="number" id="worked" step="any" min="0" class="auto">
+      </div>
+    </div>
+
+    <div class="field-pair">
+      <div class="field">
+        <label for="premium">Премия (% от оклада)</label>
+        <input type="number" id="premium" step="any" min="0" value="30">
+      </div>
+      <div class="field">
+        <label for="bonus">Постоянная доплата (₽)</label>
+        <input type="number" id="bonus" step="any" min="0" placeholder="если есть">
+      </div>
+    </div>
+
+    <div class="field-pair">
+      <div class="field">
+        <label for="coef">Коэффициент переработки</label>
+        <input type="number" id="coef" step="0.1" min="0" value="1.5">
+      </div>
+      <div class="field">
+        <label for="fine">Штраф (₽)</label>
+        <input type="number" id="fine" step="any" min="0" value="0">
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="taxBase">База для НДФЛ 13% (₽)</label>
+      <input type="number" id="taxBase" step="any" min="0" placeholder="если есть">
+    </div>
+
+    <label class="toggle-row">
+      <span class="toggle-label">Вычесть НДФЛ 13%</span>
+      <span class="toggle">
+        <input type="checkbox" id="ndfl" checked>
+        <span class="track"></span><span class="thumb"></span>
+      </span>
+    </label>
+
+    <label class="toggle-row">
+      <span class="toggle-label">Расчёт по ТК РФ</span>
+      <span class="toggle">
+        <input type="checkbox" id="tk">
+        <span class="track"></span><span class="thumb"></span>
+      </span>
+    </label>
+
+    <div class="warning" id="warning"></div>
+  </div>
+
+  <!-- ===== РЕЗУЛЬТАТЫ ===== -->
+  <div class="card">
+    <h2 style="margin-top:0">🧾 Результаты</h2>
+    <div id="resultsEmpty" class="empty-hint">Заполните параметры зарплаты</div>
+    <div id="resultsBody" style="display:none;">
+      <div class="result-row">
+        <span class="label">Премия</span>
+        <span class="value" id="r-premium">—</span>
+      </div>
+      <div class="result-row">
+        <span class="label">База для часовой ставки</span>
+        <span class="value" id="r-base-sum">—</span>
+      </div>
+      <div class="result-row">
+        <span class="label">Часовая ставка</span>
+        <span class="value" id="r-rate">—</span>
+      </div>
+      <div class="result-row">
+        <span class="label">Оплата по норме</span>
+        <span class="value" id="r-base">—</span>
+      </div>
+      <div class="result-row accent">
+        <span class="label">Переработка</span>
+        <span class="value" id="r-overtime">—</span>
+      </div>
+      <div class="result-row">
+        <span class="label">Начислено всего</span>
+        <span class="value" id="r-gross">—</span>
+      </div>
+      <div class="result-row tax" id="row-tax" style="display:none;">
+        <span class="label">НДФЛ 13%</span>
+        <span class="value" id="r-tax">—</span>
+      </div>
+      <div class="result-row fine" id="row-fine" style="display:none;">
+        <span class="label">Штраф</span>
+        <span class="value" id="r-fine">—</span>
+      </div>
+
+      <div class="total-box">
+        <span class="label">К выплате</span>
+        <span class="value" id="r-net">—</span>
+      </div>
+
+      <button class="btn-success btn-export" onclick="exportExcel()">📥 Скачать в Excel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const storage = (() => {
+  try { localStorage.setItem('__t','1'); localStorage.removeItem('__t'); return localStorage; }
+  catch(e) {
+    const mem = {};
+    return { getItem(k){return k in mem?mem[k]:null;}, setItem(k,v){mem[k]=String(v);}, removeItem(k){delete mem[k];} };
+  }
+})();
+
+const STORAGE_KEY = 'shiftCalc_v2';
+const STORAGE_SAL = 'salaryCalc_v1';
+const DEFAULT_HOURS = { '5/2': 8, '2/2': 11, '3/3': 11, '4/4': 11, 'custom': 8 };
+
+let state = {
+  schedule: '5/2', shiftHours: 8, workDays: 2, restDays: 2,
+  cycleStart: '',
+  overrides: {}
+};
+let sal = {
+  salary: '', premium: 30, bonus: '', coef: 1.5, fine: 0,
+  taxBase: '', ndfl: true, tk: false
+};
+let viewDate = new Date();
+let selection = { start: null, end: null };
+
+const $ = id => document.getElementById(id);
+
+const scheduleEl     = $('schedule');
+const shiftHoursEl   = $('shiftHours');
+const cycleStartEl   = $('cycleStart');
+const cycleStartWrap = $('cycleStartWrap');
+const modeHint       = $('modeHint');
+
+const calendarEl     = $('calendar');
+const monthTitleEl   = $('monthTitle');
+const scheduleInfoEl = $('scheduleInfo');
+const statsEl        = $('stats');
+
+const salaryEl  = $('salary');
+const normEl    = $('norm');
+const workedEl  = $('worked');
+const premiumEl = $('premium');
+const bonusEl   = $('bonus');
+const coefEl    = $('coef');
+const fineEl    = $('fine');
+const taxBaseEl = $('taxBase');
+const ndflEl    = $('ndfl');
+const tkEl      = $('tk');
+const warningEl = $('warning');
+
+// ===== PERSIST =====
+function loadAll() {
+  try {
+    const raw = storage.getItem(STORAGE_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      state = { ...state, ...p };
+      Object.keys(state.overrides || {}).forEach(k => {
+        const ov = state.overrides[k];
+        if (typeof ov.mode !== 'string') ov.mode = 'auto';
+        if (ov.mode === 'work') ov.mode = 'auto';
+        if (typeof ov.forceExtra !== 'boolean') ov.forceExtra = !!ov.extra;
+      });
+    }
+    const rawSal = storage.getItem(STORAGE_SAL);
+    if (rawSal) sal = { ...sal, ...JSON.parse(rawSal) };
+  } catch(e){}
+  if (!state.cycleStart) state.cycleStart = new Date().toISOString().slice(0,10);
+
+  scheduleEl.value   = state.schedule;
+  shiftHoursEl.value = DEFAULT_HOURS[state.schedule] ?? state.shiftHours;
+  state.shiftHours   = +shiftHoursEl.value;
+  cycleStartEl.value = state.cycleStart;
+  updateUIForSchedule();
+
+  salaryEl.value  = sal.salary  ?? '';
+  premiumEl.value = sal.premium ?? 30;
+  bonusEl.value   = sal.bonus   ?? '';
+  coefEl.value    = sal.coef    ?? 1.5;
+  fineEl.value    = sal.fine    ?? 0;
+  taxBaseEl.value = sal.taxBase ?? '';
+  ndflEl.checked  = sal.ndfl;
+  tkEl.checked    = sal.tk;
+}
+
+function saveShift() { storage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+function saveSalary() {
+  sal.salary  = salaryEl.value;
+  sal.premium = +premiumEl.value || 0;
+  sal.bonus   = bonusEl.value;
+  sal.coef    = +coefEl.value || 1;
+  sal.fine    = +fineEl.value || 0;
+  sal.taxBase = taxBaseEl.value;
+  sal.ndfl    = ndflEl.checked;
+  sal.tk      = tkEl.checked;
+  storage.setItem(STORAGE_SAL, JSON.stringify(sal));
+}
+
+function updateUIForSchedule() {
+  const isCustom = state.schedule === 'custom';
+  cycleStartWrap.style.display = isCustom ? 'none' : '';
+  modeHint.innerHTML = isCustom
+    ? '✍️ <b>Ручной режим:</b> календарь пустой. Кликай на любой день → «Рабочий» (с часами) или «Выходной». Галочка «подработка» — если часы не идут в норму.'
+    : '⏱ Норма часов: <b>5/2 → 8 ч</b>, <b>2/2, 3/3, 4/4 → 11 ч</b>. Подставляется автоматически.';
+}
+
+// ===== ЛОГИКА ГРАФИКА =====
+const iso = d => d.toISOString().slice(0,10);
+
+function getCycleStartDate() {
+  const s = state.cycleStart || new Date().toISOString().slice(0,10);
+  return new Date(s + 'T00:00:00');
+}
+
+function isWorkDayBySchedule(date) {
+  const dow = date.getDay();
+  if (state.schedule === '5/2') return dow >= 1 && dow <= 5;
+  if (state.schedule === '2/2') return cycleShift(date, 2, 2);
+  if (state.schedule === '3/3') return cycleShift(date, 3, 3);
+  if (state.schedule === '4/4') return cycleShift(date, 4, 4);
+  return false;
+}
+
+function cycleShift(date, work, rest) {
+  const diff = Math.floor((date - getCycleStartDate()) / 86400000);
+  const total = work + rest;
+  const pos = ((diff % total) + total) % total;
+  return pos < work;
+}
+
+function resolveDay(date) {
+  const key = iso(date);
+  const ov = state.overrides[key];
+  const isCustom = state.schedule === 'custom';
+  const scheduleIsWork = isWorkDayBySchedule(date);
+  const mode = ov ? (ov.mode || 'auto') : 'auto';
+
+  if (isCustom) {
+    if (!ov) {
+      return { key, date, ov: null, mode: 'auto', isWork: false, baseHours: 0, hours: 0, scheduleIsWork: false, isCustom: true };
+    }
+    if (mode === 'off') {
+      return { key, date, ov, mode, isWork: false, baseHours: 0, hours: ov.hours, scheduleIsWork: false, isCustom: true };
+    }
+    const isWork = ov.hours > 0 && !ov.forceExtra;
+    const baseHours = isWork ? ov.hours : 0;
+    return { key, date, ov, mode, isWork, baseHours, hours: ov.hours, scheduleIsWork: false, isCustom: true };
+  }
+
+  let isWork, baseHours;
+  if (mode === 'off') { isWork = false; baseHours = 0; }
+  else { isWork = scheduleIsWork; baseHours = isWork ? state.shiftHours : 0; }
+
+  const hours = ov ? ov.hours : baseHours;
+  return { key, date, ov, mode, isWork, baseHours, hours, scheduleIsWork, isCustom: false };
+}
+
+function getDayData(date) {
+  const d = resolveDay(date);
+  let extra = false;
+  if (d.ov) {
+    if (d.isCustom) {
+      extra = d.ov.forceExtra || (d.mode === 'off' && d.ov.hours > 0);
+    } else {
+      extra = d.ov.forceExtra || (d.hours > d.baseHours) || (!d.isWork && d.hours > 0);
+    }
+  }
+  return {
+    key: d.key, isWork: d.isWork, hours: d.hours,
+    extra, baseHours: d.baseHours, mode: d.mode,
+    overridden: !!d.ov, isCustom: d.isCustom
+  };
+}
+
+function recalcOverrides() {
+  Object.keys(state.overrides).forEach(key => {
+    const ov = state.overrides[key];
+    const date = new Date(key + 'T00:00:00');
+    const mode = ov.mode || 'auto';
+    const isCustom = state.schedule === 'custom';
+
+    if (isCustom) {
+      ov.extra = ov.forceExtra || (mode === 'off' && ov.hours > 0);
+      return;
+    }
+
+    let isWork, baseHours;
+    if (mode === 'off') { isWork = false; baseHours = 0; }
+    else { isWork = isWorkDayBySchedule(date); baseHours = isWork ? state.shiftHours : 0; }
+    ov.extra = ov.forceExtra || (ov.hours > baseHours) || (!isWork && ov.hours > 0);
+  });
+}
+
+// ===== ВЫДЕЛЕНИЕ ДИАПАЗОНА =====
+function handleShiftClick(key) {
+  if (!selection.start || selection.end) {
+    selection.start = key;
+    selection.end = null;
+  } else {
+    selection.end = key;
+  }
+  renderCalendar();
+  renderBulkPanel();
+}
+
+function clearSelection() {
+  selection = { start: null, end: null };
+  renderCalendar();
+  renderBulkPanel();
+}
+
+function renderBulkPanel() {
+  const panel = $('bulkPanel');
+  if (!selection.start) { panel.style.display = 'none'; return; }
+  const s = new Date(selection.start + 'T00:00:00');
+  const e = selection.end ? new Date(selection.end + 'T00:00:00') : s;
+  const from = s <= e ? s : e;
+  const to = s <= e ? e : s;
+  const days = Math.floor((to - from) / 86400000) + 1;
+  $('bulkCount').textContent = days;
+  const fmtDate = d => `${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}`;
+  $('bulkRange').textContent = days === 1 ? fmtDate(from) : `${fmtDate(from)} — ${fmtDate(to)}`;
+  panel.style.display = 'flex';
+}
+
+function applySelectionHighlight() {
+  if (!selection.start) return;
+  const s = new Date(selection.start + 'T00:00:00');
+  const e = selection.end ? new Date(selection.end + 'T00:00:00') : s;
+  const from = s <= e ? s : e;
+  const to = s <= e ? e : s;
+  const cur = new Date(from);
+  while (cur <= to) {
+    const el = calendarEl.querySelector(`.day[data-date="${iso(cur)}"]`);
+    if (el) el.classList.add('selected');
+    cur.setDate(cur.getDate() + 1);
+  }
+}
+
+function bulkApply(type) {
+  if (!selection.start) return;
+  const hours = Math.max(0, Math.min(24, +$('bulkHours').value || 0));
+  const s = new Date(selection.start + 'T00:00:00');
+  const e = selection.end ? new Date(selection.end + 'T00:00:00') : s;
+  const from = s <= e ? s : e;
+  const to = s <= e ? e : s;
+
+  let applied = 0;
+  const cur = new Date(from);
+  while (cur <= to) {
+    const key = iso(cur);
+    if (type === 'off') {
+      state.overrides[key] = { mode: 'off', hours: 0, extra: false, forceExtra: false };
+    } else if (type === 'work') {
+      state.overrides[key] = { mode: 'auto', hours, extra: false, forceExtra: false };
+    } else if (type === 'extra') {
+      state.overrides[key] = { mode: 'auto', hours, extra: true, forceExtra: true };
+    }
+    applied++;
+    cur.setDate(cur.getDate() + 1);
+  }
+
+  selection = { start: null, end: null };
+  recalcOverrides();
+  saveShift();
+  renderCalendar();
+  renderBulkPanel();
+  calcSalary();
+
+  const label = type === 'off' ? 'выходными' : type === 'work' ? `рабочими по ${hours} ч` : `подработкой по ${hours} ч`;
+  showToast(`Применено к ${applied} дн.: ${label}`);
+}
+
+// ===== КОПИРОВАНИЕ ПРОШЛОГО МЕСЯЦА =====
+function copyPrevMonth() {
+  const y = viewDate.getFullYear();
+  const m = viewDate.getMonth();
+  const prevY = m === 0 ? y - 1 : y;
+  const prevM = m === 0 ? 11 : m - 1;
+
+  const daysInCurrent = new Date(y, m + 1, 0).getDate();
+
+  let copied = 0, skipped = 0;
+  Object.keys(state.overrides).forEach(k => {
+    const dt = new Date(k + 'T00:00:00');
+    if (dt.getFullYear() !== prevY || dt.getMonth() !== prevM) return;
+    const day = dt.getDate();
+    if (day > daysInCurrent) { skipped++; return; }
+    const newKey = `${y}-${String(m+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+    if (!state.overrides[newKey]) {
+      state.overrides[newKey] = { ...state.overrides[k] };
+      copied++;
+    } else {
+      skipped++;
+    }
+  });
+
+  recalcOverrides();
+  saveShift();
+  renderCalendar();
+  calcSalary();
+
+  if (copied > 0) {
+    showToast(`📋 Скопировано ${copied} дн. из прошлого месяца${skipped ? ` (пропущено ${skipped})` : ''}`);
+  } else {
+    showToast('Нечего копировать — в прошлом месяце нет отметок');
+  }
+}
+
+function showToast(msg) {
+  document.querySelectorAll('.copy-toast').forEach(t => t.remove());
+  const t = document.createElement('div');
+  t.className = 'copy-toast';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2800);
+}
+
+// ===== РЕНДЕР КАЛЕНДАРЯ =====
+function renderCalendar() {
+  const year = viewDate.getFullYear();
+  const month = viewDate.getMonth();
+  const monthNames = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+  monthTitleEl.textContent = `${monthNames[month]} ${year}`;
+
+  const isCustom = state.schedule === 'custom';
+  const scheduleNames = {
+    '5/2':'5/2 (Пн–Пт)', '2/2':'2/2', '3/3':'3/3', '4/4':'4/4',
+    'custom': 'Свой цикл (ручной)'
+  };
+
+  const first = new Date(year, month, 1);
+  const startDow = (first.getDay() + 6) % 7;
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+  let workDaysCount = 0, baseHoursSum = 0, totalHours = 0, extraHours = 0, extraDays = 0;
+  const todayKey = iso(new Date());
+
+  let html = '';
+  ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].forEach(d => html += `<div class="dow">${d}</div>`);
+  for (let i = 0; i < startDow; i++) html += `<div class="day empty"></div>`;
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const date = new Date(year, month, d);
+    const info = getDayData(date);
+    if (info.isWork) workDaysCount++;
+    baseHoursSum += info.baseHours;
+    totalHours += info.hours;
+
+    if (info.extra) {
+      extraHours += Math.max(0, info.hours - info.baseHours);
+      extraDays++;
+    }
+
+    const cls = ['day'];
+    if (info.isWork) cls.push('work'); else cls.push('off');
+    if (info.extra) cls.push('extra');
+    else if (!isCustom && info.overridden && info.hours !== info.baseHours) cls.push('changed');
+    if (info.key === todayKey) cls.push('today');
+
+    html += `<div class="${cls.join(' ')}" data-date="${info.key}">
+      <div class="num">${d}</div>
+      <div class="hours">${info.hours > 0 ? info.hours + ' ч' : '—'}</div>
+    </div>`;
+  }
+  calendarEl.innerHTML = html;
+
+  calendarEl.querySelectorAll('.day[data-date]').forEach(el => {
+    el.addEventListener('click', (e) => {
+      if (e.target.closest('.day-editor')) return;
+      const key = el.dataset.date;
+      if (e.shiftKey) { e.preventDefault(); handleShiftClick(key); return; }
+      
+      // Если кликнули по уже открытому дню — закрываем его (устраняет мерцание)
+      if (el.classList.contains('editing')) {
+        const editor = el.querySelector('.day-editor');
+        if (editor) editor.remove();
+        el.classList.remove('editing');
+        const card = el.closest('.card');
+        if (card) card.style.zIndex = '';
+        return;
+      }
+
+      if (selection.start) clearSelection();
+      openEditor(el);
+    });
+  });
+
+  applySelectionHighlight();
+
+  let infoLine = `График: <b>${scheduleNames[state.schedule] || state.schedule}</b>` +
+    ` · норма <b>${state.shiftHours} ч/день</b>` +
+    ` · норма за месяц: <b>${baseHoursSum} ч</b>`;
+  if (isCustom) infoLine += ` · отмечено дней: <b>${workDaysCount}</b>`;
+  else if (state.schedule !== '5/2') infoLine += ` · старт цикла: <b>${state.cycleStart}</b>`;
+  scheduleInfoEl.innerHTML = infoLine;
+
+  normEl.value   = baseHoursSum;
+  workedEl.value = totalHours;
+
+  const diff = totalHours - baseHoursSum;
+  statsEl.innerHTML = `
+    <div class="stat norm"><span class="v">${baseHoursSum}</span><span class="l">Норма часов (мес)</span></div>
+    <div class="stat"><span class="v">${workDaysCount}</span><span class="l">Рабочих дней</span></div>
+    <div class="stat"><span class="v">${totalHours}</span><span class="l">Всего часов (факт)</span></div>
+    <div class="stat ${diff>0?'norm':(diff<0?'warn':'')}"><span class="v">${diff>0?'+':''}${diff}</span><span class="l">Отклонение</span></div>
+    <div class="stat extra"><span class="v">${extraHours}</span><span class="l">Подработка (ч)</span></div>
+    <div class="stat extra"><span class="v">${extraDays}</span><span class="l">Дней с подработкой</span></div>
+  `;
+
+  window.__lastMonth = { year, month, rows: [], normMonth: baseHoursSum, totalHours, extraHours, extraDays, workDaysCount, baseHoursSum, isCustom };
+}
+
+// ===== РЕДАКТОР ДНЯ =====
+function openEditor(dayEl) {
+  const key = dayEl.dataset.date;
+  const date = new Date(key + 'T00:00:00');
+  const info = getDayData(date);
+  const isCustom = state.schedule === 'custom';
+  const scheduleIsWork = isWorkDayBySchedule(date);
+
+  // Очищаем старые редакторы
+  document.querySelectorAll('.day-editor, .day-editor-backdrop').forEach(n => n.remove());
+  document.querySelectorAll('.day.editing').forEach(el => el.classList.remove('editing'));
+  document.querySelectorAll('.card').forEach(c => c.style.zIndex = ''); // Сброс z-index всех карточек
+
+  // Поднимаем текущую карточку над остальными (решает проблему наложения на карточку ниже)
+  const parentCard = dayEl.closest('.card');
+  if (parentCard) parentCard.style.zIndex = '10';
+
+  let currentModeLocal = isCustom
+    ? (info.overridden ? info.mode : 'auto')
+    : (info.mode || 'auto');
+
+  const labelWork = isCustom ? '📋 Рабочий' : '📋 По графику';
+  const labelOff  = '🏠 Выходной';
+
+  const editor = document.createElement('div');
+  editor.className = 'day-editor';
+  editor.innerHTML = `
+    <div class="ed-mode-chips">
+      <button type="button" class="ed-mode-btn" data-mode="auto">${labelWork}</button>
+      <button type="button" class="ed-mode-btn" data-mode="off">${labelOff}</button>
+    </div>
+    <div class="ed-sub" data-sub></div>
+    <input type="number" min="0" max="24" step="0.5" value="${info.overridden ? info.hours : (isCustom ? (currentModeLocal === 'auto' ? state.shiftHours : 0) : info.hours)}">
+    <label class="ed-extra">
+      <input type="checkbox" class="ed-extra-cb" ${info.extra ? 'checked' : ''}>
+      засчитать подработкой
+    </label>
+    <div class="ed-preview normal" data-preview>—</div>
+    <div class="ed-actions">
+      <button type="button" class="ed-ok">✔ ОК</button>
+      <button type="button" class="ed-cancel">✕</button>
+    </div>
+  `;
+
+  const isMobile = window.innerWidth <= 600;
+  let backdrop = null;
+
+  if (isMobile) {
+    editor.classList.add('mobile');
+    backdrop = document.createElement('div');
+    backdrop.className = 'day-editor-backdrop';
+    document.body.appendChild(backdrop);
+    document.body.appendChild(editor);
+  } else {
+    dayEl.classList.add('editing');
+    dayEl.appendChild(editor);
+    
+    // Проверяем, хватает ли места снизу. Если нет — открываем вверх.
+    const rect = dayEl.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    if (spaceBelow < 280) {
+      editor.classList.add('up');
+    }
+  }
+
+  const modeBtns = editor.querySelectorAll('.ed-mode-btn');
+  const subEl = editor.querySelector('[data-sub]');
+  const input = editor.querySelector('input[type=number]');
+  const extraCb = editor.querySelector('.ed-extra-cb');
+  const preview = editor.querySelector('[data-preview]');
+
+  function closeEditor() {
+    editor.remove();
+    if (backdrop) backdrop.remove();
+    dayEl.classList.remove('editing');
+    if (parentCard) parentCard.style.zIndex = ''; // Возвращаем как было
+  }
+  if (backdrop) backdrop.onclick = closeEditor;
+
+  function getBaseFor(mode) {
+    if (mode === 'off') return 0;
+    if (isCustom) return state.shiftHours;
+    return scheduleIsWork ? state.shiftHours : 0;
+  }
+
+  function updateModeUI() {
+    modeBtns.forEach(b => b.classList.toggle('active', b.dataset.mode === currentModeLocal));
+    if (isCustom) {
+      subEl.textContent = currentModeLocal === 'auto'
+        ? 'рабочий день, часы задаёшь сам'
+        : 'выходной, 0ч';
+    } else {
+      const base = getBaseFor(currentModeLocal);
+      const isWork = currentModeLocal === 'off' ? false : scheduleIsWork;
+      subEl.textContent = currentModeLocal === 'auto'
+        ? `по графику: ${isWork ? '🔵 рабочий' : '⚪ выходной'}, норма ${base}ч`
+        : `🏠 выходной, норма 0ч`;
+    }
+  }
+
+  function updatePreview() {
+    const hours = Math.max(0, Math.min(24, +input.value || 0));
+    const forceExtra = extraCb.checked;
+
+    if (isCustom) {
+      if (hours === 0) {
+        preview.textContent = '→ выходной'; preview.className = 'ed-preview off';
+      } else if (forceExtra || currentModeLocal === 'off') {
+        preview.textContent = `→ подработка ${hours} ч`; preview.className = 'ed-preview extra';
+      } else {
+        preview.textContent = `→ рабочий день, ${hours} ч (в норму)`; preview.className = 'ed-preview normal';
+      }
+      return;
+    }
+
+    const base = getBaseFor(currentModeLocal);
+    const isWork = currentModeLocal === 'off' ? false : scheduleIsWork;
+    const isExtra = forceExtra || (hours > base) || (!isWork && hours > 0);
+
+    if (hours === 0) {
+      preview.textContent = '→ выходной'; preview.className = 'ed-preview off';
+    } else if (isExtra) {
+      const d = Math.max(0, hours - base);
+      preview.textContent = `→ подработка ${d > 0 ? '+' : ''}${d} ч`;
+      preview.className = 'ed-preview extra';
+    } else if (hours === base) {
+      preview.textContent = `→ норма ${base} ч`; preview.className = 'ed-preview normal';
+    } else if (hours < base) {
+      preview.textContent = `→ недоработка −${base - hours} ч`; preview.className = 'ed-preview changed';
+    } else {
+      preview.textContent = `→ ${hours} ч`; preview.className = 'ed-preview normal';
+    }
+  }
+
+  modeBtns.forEach(btn => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      currentModeLocal = btn.dataset.mode;
+      input.value = getBaseFor(currentModeLocal);
+      extraCb.checked = false;
+      updateModeUI();
+      updatePreview();
+    };
+  });
+
+  input.addEventListener('input', updatePreview);
+  extraCb.addEventListener('change', updatePreview);
+  updateModeUI();
+  updatePreview();
+  input.focus();
+  input.select();
+
+  const apply = () => {
+    const hours = Math.max(0, Math.min(24, +input.value || 0));
+    const forceExtra = extraCb.checked;
+
+    if (isCustom) {
+      const isDefault = currentModeLocal === 'auto' && hours === 0 && !forceExtra;
+      if (isDefault) {
+        delete state.overrides[key];
+      } else {
+        const extra = currentModeLocal === 'off' ? (forceExtra || hours > 0) : forceExtra;
+        state.overrides[key] = { mode: currentModeLocal, hours, extra, forceExtra };
+      }
+    } else {
+      const base = getBaseFor(currentModeLocal);
+      const isWork = currentModeLocal === 'off' ? false : scheduleIsWork;
+      const isExtra = forceExtra || (hours > base) || (!isWork && hours > 0);
+
+      if (currentModeLocal === 'auto' && hours === base && !forceExtra) {
+        delete state.overrides[key];
+      } else {
+        state.overrides[key] = { mode: currentModeLocal, hours, extra: isExtra, forceExtra };
+      }
+    }
+    closeEditor();
+    saveShift();
+    renderCalendar();
+    calcSalary();
+  };
+  const cancel = () => closeEditor();
+
+  editor.querySelector('.ed-ok').onclick = (e) => { e.stopPropagation(); apply(); };
+  editor.querySelector('.ed-cancel').onclick = (e) => { e.stopPropagation(); cancel(); };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); apply(); }
+    if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+  });
+}
+
+// Закрытие редактора при клике вне его
+document.addEventListener('pointerdown', (e) => {
+  const editor = document.querySelector('.day-editor:not(.mobile)');
+  if (!editor) return;
+  if (!e.target.closest('.day-editor') && !e.target.closest('.day')) {
+    const dayEl = editor.closest('.day');
+    const parentCard = dayEl ? dayEl.closest('.card') : null;
+    editor.remove();
+    if (dayEl) dayEl.classList.remove('editing');
+    if (parentCard) parentCard.style.zIndex = '';
+  }
+});
+
+// ===== ЗАРПЛАТА =====
+const fmt = n => n.toLocaleString('ru-RU', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' ₽';
+const num = n => n.toLocaleString('ru-RU', {maximumFractionDigits: 2});
+
+let lastCalc = null;
+
+function calcSalary() {
+  warningEl.classList.remove('show');
+
+  const salary = parseFloat(salaryEl.value);
+  const norm   = parseFloat(normEl.value);
+  const worked = parseFloat(workedEl.value);
+  const premiumPct = parseFloat(premiumEl.value) || 0;
+  const bonus = parseFloat(bonusEl.value) || 0;
+  const coef  = parseFloat(coefEl.value) || 1;
+  const fine  = parseFloat(fineEl.value) || 0;
+  const taxBase = parseFloat(taxBaseEl.value) || 0;
+
+  const showResults = ok => {
+    $('resultsBody').style.display = ok ? '' : 'none';
+    $('resultsEmpty').style.display = ok ? 'none' : '';
+  };
+
+  if (![salary, norm, worked].every(n => !isNaN(n) && isFinite(n)) || salary <= 0 || norm <= 0 || worked < 0) {
+    showResults(false);
+    lastCalc = null;
+    return;
+  }
+
+  const premiumSum = salary * premiumPct / 100;
+  const baseSum = salary + premiumSum + bonus;
+  const rate = baseSum / norm;
+
+  const baseHours = Math.min(worked, norm);
+  const overtimeHours = Math.max(0, worked - norm);
+  const basePay = baseHours * rate;
+
+  let overtimePay = 0, overtimeNote = '';
+
+  if (overtimeHours > 0) {
+    if (tkEl.checked) {
+      const first2 = Math.min(overtimeHours, 2);
+      const rest = Math.max(0, overtimeHours - 2);
+      overtimePay = first2 * rate * 1.5 + rest * rate * 2;
+      overtimeNote = `${num(overtimeHours)} ч: первые 2 ч ×1,5` + (rest > 0 ? `, ещё ${num(rest)} ч ×2` : '');
+    } else {
+      overtimePay = overtimeHours * rate * coef;
+      overtimeNote = `${num(overtimeHours)} ч ×${String(coef).replace('.', ',')}`;
+    }
+  } else {
+    overtimeNote = 'нет переработки';
+  }
+
+  const gross = basePay + overtimePay;
+  const tax = ndflEl.checked ? taxBase * 0.13 : 0;
+  const net = gross - tax - fine;
+
+  $('r-premium').textContent = fmt(premiumSum);
+  $('r-base-sum').textContent = fmt(baseSum);
+  $('r-rate').textContent = fmt(rate);
+  $('r-base').textContent = fmt(basePay);
+  $('r-overtime').innerHTML = fmt(overtimePay) + `<span class="sub">${overtimeNote}</span>`;
+  $('r-gross').textContent = fmt(gross);
+
+  const rowTax = $('row-tax');
+  if (ndflEl.checked && tax > 0) {
+    rowTax.style.display = 'flex';
+    $('r-tax').textContent = '− ' + fmt(tax) + ' (13%)';
+  } else rowTax.style.display = 'none';
+
+  const rowFine = $('row-fine');
+  if (fine > 0) {
+    rowFine.style.display = 'flex';
+    $('r-fine').textContent = '− ' + fmt(fine);
+  } else rowFine.style.display = 'none';
+
+  $('r-net').textContent = fmt(net);
+
+  lastCalc = {
+    salary, norm, worked, premiumPct, premiumSum, bonus, coef, fine, taxBase,
+    useNdfl: ndflEl.checked, useTK: tkEl.checked,
+    rate, basePay, baseSum, baseHours, overtimeHours, overtimePay, overtimeNote,
+    gross, tax, net
+  };
+  showResults(true);
+}
+
+// ===== EXCEL =====
+function exportExcel() {
+  if (!lastCalc) {
+    warningEl.textContent = 'Нет данных для экспорта.';
+    warningEl.classList.add('show');
+    return;
+  }
+  const c = lastCalc;
+  const m = window.__lastMonth;
+  const dateStr = new Date().toLocaleDateString('ru-RU');
+
+  const rows = [
+    ['Калькулятор зарплаты и графика смен', ''],
+    ['Дата расчёта', dateStr],
+    ['Месяц', m ? `${m.month+1}.${m.year}` : ''],
+    ['', ''],
+    ['ПОКАЗАТЕЛЬ', 'ЗНАЧЕНИЕ'],
+    ['Оклад за норму часов, ₽', c.salary],
+    ['Премия, %', c.premiumPct],
+    ['Премия, ₽', c.premiumSum],
+    ['Постоянная доплата, ₽', c.bonus],
+    ['База для часовой ставки, ₽', c.baseSum],
+    ['Норма часов в месяце', c.norm],
+    ['Отработано часов', c.worked],
+    ['Часовая ставка, ₽', c.rate],
+    ['Оплата по норме, ₽', c.basePay],
+    ['Часы переработки', c.overtimeHours],
+    ['Коэффициент переработки', c.coef],
+    ['Переработка, ₽', c.overtimePay],
+    ['Начислено всего, ₽', c.gross],
+    ['База для НДФЛ, ₽', c.taxBase],
+    ['НДФЛ 13%, ₽', c.tax],
+    ['Штраф, ₽', c.fine],
+    ['К ВЫПЛАТЕ, ₽', c.net],
+    ['', ''],
+    ['Расчёт по ТК РФ', c.useTK ? 'да' : 'нет'],
+    ['НДФЛ вычтен', c.useNdfl ? 'да' : 'нет']
+  ];
+  const ws1 = XLSX.utils.aoa_to_sheet(rows);
+  ws1['!cols'] = [{wch:34},{wch:18}];
+  ws1['!merges'] = [{s:{r:0,c:0},e:{r:0,c:1}}];
+  [5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20].forEach(r => {
+    const cell = ws1[XLSX.utils.encode_cell({r, c:1})];
+    if (cell && typeof cell.v === 'number') cell.z = '#,##0.00';
+  });
+
+  const sumRows = [
+    ['Месяц', m ? `${m.month+1}.${m.year}` : ''],
+    ['График', state.schedule],
+    ['Норма часов в день', state.shiftHours],
+    ['', ''],
+    ['Норма часов за месяц', m ? m.normMonth : ''],
+    ['Рабочих дней', m ? m.workDaysCount : ''],
+    ['Отработано часов (факт)', m ? m.totalHours : ''],
+    ['Отклонение от нормы', m ? (m.totalHours - m.baseHoursSum) : ''],
+    ['Часов подработки', m ? m.extraHours : ''],
+    ['Дней с подработкой', m ? m.extraDays : '']
+  ];
+  const ws3 = XLSX.utils.aoa_to_sheet(sumRows);
+  ws3['!cols'] = [{wch:26},{wch:16}];
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws1, 'Расчёт');
+  if (m) XLSX.utils.book_append_sheet(wb, ws3, 'Сводка');
+
+  const fname = 'Зарплата_' + (m ? `${m.year}-${String(m.month+1).padStart(2,'0')}` : dateStr.replace(/\./g,'-')) + '.xlsx';
+  XLSX.writeFile(wb, fname);
+}
+
+// ===== ОБРАБОТЧИКИ =====
+function onShiftSettingChange() {
+  state.schedule = scheduleEl.value;
+  const def = DEFAULT_HOURS[state.schedule];
+  if (def !== undefined) shiftHoursEl.value = def;
+  state.shiftHours = +shiftHoursEl.value || def || 8;
+  state.cycleStart = cycleStartEl.value || new Date().toISOString().slice(0,10);
+  updateUIForSchedule();
+  recalcOverrides();
+  saveShift();
+  renderCalendar();
+  calcSalary();
+}
+
+scheduleEl.addEventListener('change', onShiftSettingChange);
+shiftHoursEl.addEventListener('change', () => {
+  state.shiftHours = +shiftHoursEl.value || 8;
+  recalcOverrides(); saveShift(); renderCalendar(); calcSalary();
+});
+cycleStartEl.addEventListener('change', onShiftSettingChange);
+
+$('setTodayBtn').onclick = () => {
+  cycleStartEl.value = new Date().toISOString().slice(0,10);
+  onShiftSettingChange();
+};
+
+$('prevBtn').onclick = () => { viewDate.setMonth(viewDate.getMonth() - 1); clearSelection(); renderCalendar(); calcSalary(); };
+$('nextBtn').onclick = () => { viewDate.setMonth(viewDate.getMonth() + 1); clearSelection(); renderCalendar(); calcSalary(); };
+$('todayBtn').onclick = () => { viewDate = new Date(); clearSelection(); renderCalendar(); calcSalary(); };
+$('resetMonthBtn').onclick = () => {
+  const y = viewDate.getFullYear(), m = viewDate.getMonth();
+  Object.keys(state.overrides).forEach(k => {
+    const dt = new Date(k + 'T00:00:00');
+    if (dt.getFullYear() === y && dt.getMonth() === m) delete state.overrides[k];
+  });
+  saveShift(); renderCalendar(); calcSalary();
+};
+$('copyPrevBtn').onclick = copyPrevMonth;
+
+[salaryEl, premiumEl, bonusEl, coefEl, fineEl, taxBaseEl, ndflEl, tkEl].forEach(el => {
+  el.addEventListener('input', () => { saveSalary(); calcSalary(); });
+  el.addEventListener('change', () => { saveSalary(); calcSalary(); });
+});
+[normEl, workedEl].forEach(el => el.addEventListener('input', calcSalary));
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && selection.start) {
+    if (!document.querySelector('.day-editor')) clearSelection();
+  }
+});
+
+window.bulkApply = bulkApply;
+window.clearSelection = clearSelection;
+window.exportExcel = exportExcel;
+
+// ===== DUST CANVAS =====
+(function initDust(){
+  const canvas = document.getElementById('dustCanvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  let w, h, particles = [];
+  const mouse = { x: -9999, y: -9999 };
+  const COUNT = window.innerWidth < 600 ? 16 : 28;
+
+  function resize(){ w = canvas.width = window.innerWidth; h = canvas.height = window.innerHeight; }
+  function makeParticle(){
+    return {
+      x: Math.random() * w, y: Math.random() * h,
+      r: 0.6 + Math.random() * 1.6,
+      vx: (Math.random() - 0.5) * 0.15,
+      vy: (Math.random() - 0.5) * 0.15,
+      a: 0.15 + Math.random() * 0.35
+    };
+  }
+  function init(){ resize(); particles = []; for (let i = 0; i < COUNT; i++) particles.push(makeParticle()); }
+  function loop(){
+    ctx.clearRect(0, 0, w, h);
+    particles.forEach(p => {
+      const dx = p.x - mouse.x, dy = p.y - mouse.y;
+      const d2 = dx*dx + dy*dy;
+      if (d2 < 120*120){
+        const d = Math.sqrt(d2) || 1;
+        const force = (120 - d) / 120 * 0.4;
+        p.vx += (dx / d) * force; p.vy += (dy / d) * force;
+      }
+      p.vx *= 0.98; p.vy *= 0.98;
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < -10) p.x = w + 10; if (p.x > w + 10) p.x = -10;
+      if (p.y < -10) p.y = h + 10; if (p.y > h + 10) p.y = -10;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(237, 123, 36, ${p.a})`;
+      ctx.fill();
+    });
+    requestAnimationFrame(loop);
+  }
+  window.addEventListener('resize', resize);
+  window.addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+  window.addEventListener('pointerleave', () => { mouse.x = -9999; mouse.y = -9999; });
+  init(); loop();
+})();
+
+// ===== СТАРТ =====
+loadAll();
+recalcOverrides();
+renderCalendar();
+calcSalary();
+</script>
+
+<script>
+  // Регистрация PWA: приложение можно установить на главный экран.
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(err => {
+        console.warn('Не удалось зарегистрировать Service Worker:', err);
+      });
+    });
+  }
+</script>
+
+</body>
+</html>
